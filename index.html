@@ -174,8 +174,8 @@
       <div class="card">
         <div class="notice">
           <strong>📢 預約公告</strong><br>
-          ✨ 每週星期一、星期二公休<br>
-          ✨ 週三～週日預約時段：13:00 - 18:00<br>
+          ✨ 每週星期一公休<br>
+          ✨ 週二～週日預約時段：13:00 - 18:00<br>
           ✨ 其他時段需求歡迎私訊討論！
         </div>
         <form id="bookingForm">
@@ -274,15 +274,15 @@
       dateInput.min = new Date().toISOString().split('T')[0];
       const holidays = ["05/06","05/20","05/27"];
       
-      // ✅ 修正：只檢查選擇的日期是否為週一、二
+      // ✅ 修正：只檢查選擇的日期是否為週一
       dateInput.addEventListener('change', function() {
         const d = new Date(this.value);
         const dayOfWeek = d.getDay(); // 0=週日, 1=週一, 2=週二...
         const md = `${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getDate().toString().padStart(2,'0')}`;
         
-        // 檢查選擇的日期是否為週一或週二
-        if ([1, 2].includes(dayOfWeek)) {
-          alert('每週一、二公休，請選擇其他日期！');
+        // 檢查選擇的日期是否為週一
+        if (dayOfWeek === 1) {
+          alert('每週一公休，請選擇其他日期！');
           this.value = '';
           return;
         }
