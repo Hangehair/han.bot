@@ -179,6 +179,10 @@
           ✨ 其他時段需求歡迎私訊討論！
         </div>
         <form id="bookingForm">
+          <label for="bookingPhone">📱 聯絡電話：</label>
+          <input type="tel" id="bookingPhone" maxlength="10" pattern="09[0-9]{8}" placeholder="09XXXXXXXX" value="09" required>
+          <span class="note">* 請輸入 10 位數手機號碼（09 開頭）</span>
+
           <label for="date">📅 預約日期：</label>
           <input type="date" id="date" required>
           <label for="time">⏰ 預約時段：</label>
@@ -430,20 +434,32 @@
 
     async function loginWithLine(profile) {
       try {
+        const userRef = db.collection('users').doc(profile.userId);
+        const userDoc = await userRef.get();
+        const existingPhone = userDoc.exists ? (userDoc.data().phone || '') : '';
+        const existingBirthday = userDoc.exists ? (userDoc.data().birthday || '') : '';
+
         currentUser = {
           uid: profile.userId,
           name: profile.displayName,
-          phone: '',
+          phone: existingPhone,
+          birthday: existingBirthday,
           loginMethod: 'line'
         };
         
-        await db.collection('users').doc(profile.userId).set({
+        await userRef.set({
           name: profile.displayName,
           loginMethod: 'line',
           lastLogin: firebase.firestore.FieldValue.serverTimestamp()
         }, { merge: true });
       } catch (error) {
         console.error('LINE 登入錯誤:', error);
+        currentUser = {
+          uid: profile.userId,
+          name: profile.displayName,
+          phone: '',
+          loginMethod: 'line'
+        };
       }
     }
 
@@ -466,6 +482,13 @@
         return;
       }
 
+      const phone = document.getElementById('bookingPhone').value.trim();
+      if (!phone.match(/^09[0-9]{8}$/)) {
+        alert('請輸入正確的 10 位數手機號碼（09 開頭）！');
+        document.getElementById('bookingPhone').focus();
+        return;
+      }
+
       const date = document.getElementById('date').value;
       const time = document.getElementById('time').value;
       const services = Array.from(selectedServices);
@@ -480,12 +503,14 @@
       submitBtn.disabled = true;
 
       try {
+        currentUser.phone = phone;
+
         const response = await fetch('https://calendar-bot-two.vercel.app/api/booking', {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({
             name: currentUser.name,
-            phone: currentUser.phone || '未提供',
+            phone: phone,
             date: date,
             time: time,
             services: services
@@ -502,7 +527,7 @@
         await db.collection('bookings').add({
           userId: currentUser.uid,
           name: currentUser.name,
-          phone: currentUser.phone || '',
+          phone: phone,
           date: date,
           time: time,
           services: services,
@@ -511,6 +536,7 @@
         });
 
         await db.collection('users').doc(currentUser.uid).update({
+          phone: phone,
           lastBookingDate: date,
           lastBookingServices: services
         });
@@ -521,7 +547,7 @@
           const endDateTime = new Date(startDateTime.getTime() + 2 * 60 * 60 * 1000); // 預設 2 小時
           const formatGCalDate = (d) => d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
           const gcalTitle = encodeURIComponent(`Hange 韓哥接髮預約（${services.join('、')}）`);
-          const gcalDetails = encodeURIComponent(`姓名：${currentUser.name}\n項目：${services.join(', ')}`);
+          const gcalDetails = encodeURIComponent(`姓名：${currentUser.name}\n電話：${phone}\n項目：${services.join(', ')}`);
           const gcalLocation = encodeURIComponent('台北市中正區公園路28號');
           const gcalUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${gcalTitle}&dates=${formatGCalDate(startDateTime)}/${formatGCalDate(endDateTime)}&details=${gcalDetails}&location=${gcalLocation}`;
           const mapUrl = `https://www.google.com/maps/search/?api=1&query=${gcalLocation}`;
@@ -539,7 +565,7 @@
                   { type: 'text', text: `${date} ${time}`, align: 'center', margin: 'md', size: 'xl', weight: 'bold' },
                   { type: 'separator', margin: 'md' },
                   { type: 'text', text: `姓名：${currentUser.name}`, margin: 'md' },
-                  { type: 'text', text: `電話：${currentUser.phone || '未提供'}`, margin: 'sm' },
+                  { type: 'text', text: `電話：${phone}`, margin: 'sm' },
                   { type: 'text', text: `項目：${services.join(', ')}`, wrap: true, margin: 'sm' },
                   { type: 'separator', margin: 'md' },
                   { type: 'text', text: '✅ 已自動加入韓哥行事曆', size: 'sm', color: '#06C755', margin: 'md' }
@@ -577,8 +603,9 @@
           alert('✅ 預約成功！韓哥將親自與您確認！');
           liff.closeWindow();
         } else {
-          alert(`✅ 預約成功！\n\n日期：${date} ${time}\n項目：${services.join(', ')}\n\n韓哥將親自與您確認！`);
+          alert(`✅ 預約成功！\n\n日期：${date} ${time}\n電話：${phone}\n項目：${services.join(', ')}\n\n韓哥將親自與您確認！`);
           e.target.reset();
+          document.getElementById('bookingPhone').value = phone;
           selectedServices.clear();
           document.querySelectorAll('#serviceOptions button').forEach(btn => btn.classList.remove('selected'));
         }
@@ -593,21 +620,3 @@
 
     function showLoginScreen() {
       document.getElementById('loadingScreen').classList.add('hidden');
-      document.getElementById('loginScreen').classList.remove('hidden');
-      document.getElementById('bookingScreen').classList.add('hidden');
-    }
-
-    function showBookingScreen() {
-      document.getElementById('loadingScreen').classList.add('hidden');
-      document.getElementById('loginScreen').classList.add('hidden');
-      document.getElementById('bookingScreen').classList.remove('hidden');
-      
-      document.getElementById('userName').textContent = currentUser.name;
-      document.getElementById('userPhone').textContent = currentUser.phone || 'LINE 用戶';
-      document.getElementById('userBirthday').textContent = currentUser.birthday ? 
-        new Date(currentUser.birthday).toLocaleDateString('zh-TW', { month: 'long', day: 'numeric' }) : 
-        '未設定';
-    }
-  </script>
-</body>
-</html>
