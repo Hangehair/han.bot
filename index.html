@@ -231,6 +231,15 @@
     const selectedServices = new Set();
 
     document.addEventListener('DOMContentLoaded', async () => {
+      setupUI();
+
+      // 安全保險：不管發生什麼事，最多 3 秒一定關閉「系統初始化中...」
+      const fallbackTimer = setTimeout(() => {
+        if (!document.getElementById('loadingScreen').classList.contains('hidden')) {
+          checkLocalStorage();
+        }
+      }, 3000);
+
       try {
         if (typeof liff !== 'undefined') {
           await liff.init({ liffId: "2006300099-OLXDXZlb" });
@@ -238,20 +247,32 @@
           
           if (isLiffEnvironment && liff.isLoggedIn()) {
             const profile = await liff.getProfile();
-            await loginWithLine(profile);
+            // 先直接顯示預約畫面，不讓讀取資料庫卡住畫面
+            currentUser = {
+              uid: profile.userId,
+              name: profile.displayName,
+              phone: '',
+              loginMethod: 'line'
+            };
+            clearTimeout(fallbackTimer);
             showBookingScreen();
-          } else {
-            checkLocalStorage();
+            // 背景再去抓取他之前存過的電話
+            loginWithLine(profile).then(() => {
+              const phoneInput = document.getElementById('bookingPhone');
+              if (phoneInput && currentUser.phone && currentUser.phone.match(/^09[0-9]{8}$/)) {
+                phoneInput.value = currentUser.phone;
+                document.getElementById('userPhone').textContent = currentUser.phone;
+              }
+            });
+            return;
           }
-        } else {
-          checkLocalStorage();
         }
       } catch (error) {
         console.error('初始化錯誤:', error);
-        checkLocalStorage();
       }
 
-      setupUI();
+      clearTimeout(fallbackTimer);
+      checkLocalStorage();
     });
 
     function checkLocalStorage() {
@@ -620,3 +641,27 @@
 
     function showLoginScreen() {
       document.getElementById('loadingScreen').classList.add('hidden');
+      document.getElementById('loginScreen').classList.remove('hidden');
+      document.getElementById('bookingScreen').classList.add('hidden');
+    }
+
+    function showBookingScreen() {
+      document.getElementById('loadingScreen').classList.add('hidden');
+      document.getElementById('loginScreen').classList.add('hidden');
+      document.getElementById('bookingScreen').classList.remove('hidden');
+      
+      document.getElementById('userName').textContent = currentUser.name;
+      document.getElementById('userPhone').textContent = currentUser.phone || 'LINE 用戶';
+      document.getElementById('userBirthday').textContent = currentUser.birthday ? 
+        new Date(currentUser.birthday).toLocaleDateString('zh-TW', { month: 'long', day: 'numeric' }) : 
+        '未設定';
+
+      // 自動帶入已儲存的電話，沒有則預設 09
+      const bookingPhoneInput = document.getElementById('bookingPhone');
+      if (bookingPhoneInput) {
+        bookingPhoneInput.value = currentUser.phone && currentUser.phone.match(/^09[0-9]{8}$/) ? currentUser.phone : '09';
+      }
+    }
+  </script>
+</body>
+</html>
